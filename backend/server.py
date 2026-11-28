@@ -244,6 +244,9 @@ DIMS_PATH = STATIC_DIR / 'dims.json'
 # Áreas oficiales por tipo (lista de cantidades): {"C1": 22.49, ...}
 TIPOS_AREA: dict = {}
 TIPOS_AREA_PATH = STATIC_DIR / 'tipos_area.json'
+# Recuento oficial por tipo (lista de cantidades corregida): {"C1": 3, ...}
+TIPOS_RECUENTO: dict = {}
+TIPOS_RECUENTO_PATH = STATIC_DIR / 'tipos_recuento.json'
 MARK_BY_NAME: dict = {}
 # Marcas del modelo que agrupan variantes de un tipo de la lista (C7B-1 y C7B-2 son C7B, etc.)
 TIPO_ALIASES = {
@@ -270,6 +273,10 @@ async def startup():
     if TIPOS_AREA_PATH.exists():
         with open(TIPOS_AREA_PATH) as f:
             TIPOS_AREA = {str(k).strip().upper(): float(v) for k, v in json.load(f).items()}
+    if TIPOS_RECUENTO_PATH.exists():
+        with open(TIPOS_RECUENTO_PATH) as f:
+            TIPOS_RECUENTO = {str(k).strip().upper(): int(v) for k, v in json.load(f).items()}
+        print(f"[recuento] modelo vs lista: {recuento_modelo()}")
     try:
         load_glb_index()
     except Exception as e:
@@ -1164,6 +1171,17 @@ def mesh_surface_area(name: str) -> float:
         tris = pos[ind].reshape(-1, 3, 3)
         total += float(np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1).sum() / 2)
     return total
+
+
+def recuento_modelo():
+    """Piezas por tipo en el modelo frente a la lista de cantidades (solo diferencias)."""
+    model: dict = {}
+    for mark in MARK_BY_NAME.values():
+        key = TIPO_ALIASES.get((mark or '').strip().upper(), (mark or '').strip().upper())
+        if key in TIPOS_RECUENTO:
+            model[key] = model.get(key, 0) + 1
+    dif = {k: {"modelo": model.get(k, 0), "lista": v} for k, v in TIPOS_RECUENTO.items() if model.get(k, 0) != v}
+    return f"{sum(model.values())} piezas, {len(dif)} diferencias" + (f" {dif}" if dif else "")
 
 
 def panel_area(name):
