@@ -241,6 +241,10 @@ FACADES: dict = {}
 FACADES_PATH = STATIC_DIR / 'facades.json'
 DIMS: dict = {}
 DIMS_PATH = STATIC_DIR / 'dims.json'
+# Áreas oficiales por tipo (lista de cantidades): {"C1": 22.49, ...}
+TIPOS_AREA: dict = {}
+TIPOS_AREA_PATH = STATIC_DIR / 'tipos_area.json'
+MARK_BY_NAME: dict = {}
 VALID_FACADES = {"norte", "sur", "este", "oeste"}
 FACADE_LABELS = {"norte": "Norte", "sur": "Sur", "este": "Este", "oeste": "Oeste", "all": "Todas"}
 
@@ -254,9 +258,13 @@ def is_facade(mark: str) -> bool:
 
 @app.on_event("startup")
 async def startup():
-    global OBJECTS, NAME_SET, FACADE_NAMES, FACADES, DIMS
+    global OBJECTS, NAME_SET, FACADE_NAMES, FACADES, DIMS, MARK_BY_NAME, TIPOS_AREA
     OBJECTS = load_objects()
     NAME_SET = {o['name'] for o in OBJECTS}
+    MARK_BY_NAME = {o['name']: (o.get('mark') or '') for o in OBJECTS}
+    if TIPOS_AREA_PATH.exists():
+        with open(TIPOS_AREA_PATH) as f:
+            TIPOS_AREA = {str(k).strip().upper(): float(v) for k, v in json.load(f).items()}
     try:
         load_glb_index()
     except Exception as e:
@@ -1154,10 +1162,12 @@ def mesh_surface_area(name: str) -> float:
 
 
 def panel_area(name):
-    """Panel m² = half the total mesh surface. Approximation pending exact validation against
-    Revit's solid surface area (~7% high); falls back to the bounding-box front face."""
+    """Panel m² from the official quantity list (tipos_area.json, by mark). Falls back to half
+    the mesh surface and then to the bounding-box front face when the type is not listed."""
     if name not in AREA_CACHE:
-        area = round(mesh_surface_area(name) / 2, 2) if GLB else 0.0
+        area = TIPOS_AREA.get((MARK_BY_NAME.get(name) or '').strip().upper()) or 0.0
+        if not area:
+            area = round(mesh_surface_area(name) / 2, 2) if GLB else 0.0
         if not area:
             dims = DIMS.get(name)
             area = round(dims[1] * max(dims[0], dims[2]), 2) if dims else 0.0
