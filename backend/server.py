@@ -1,5 +1,5 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Query, UploadFile, File
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, UploadFile, File
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,6 +9,10 @@ import re
 import uuid
 import logging
 import requests
+import asyncio
+import gzip
+import shutil
+import tempfile
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, BeforeValidator
 from typing import List, Optional, Annotated
@@ -403,10 +407,51 @@ async def root():
     return {"message": "NaBiMoldes API", "objects": len(OBJECTS)}
 
 
+_MODEL_GZ = {"path": None, "stamp": None}
+
+
+def _gzip_model() -> Path:
+    """Copia comprimida del GLB (se genera una vez por versión del modelo): ~24% del tamaño."""
+    stat = MODEL_PATH.stat()
+    stamp = (stat.st_size, int(stat.st_mtime))
+    target = Path(tempfile.gettempdir()) / f"nab3d-{stamp[0]}-{stamp[1]}.glb.gz"
+    if _MODEL_GZ["stamp"] == stamp and target.exists():
+        return target
+    if not target.exists():
+        part = target.with_suffix(".part")
+        with open(MODEL_PATH, "rb") as src, open(part, "wb") as raw, gzip.GzipFile(
+            fileobj=raw, mode="wb", compresslevel=9, mtime=0
+        ) as out:
+            shutil.copyfileobj(src, out, 1024 * 1024)
+        part.replace(target)
+    _MODEL_GZ.update(path=target, stamp=stamp)
+    return target
+
+
 @api_router.get("/model")
-async def get_model():
-    return FileResponse(MODEL_PATH, media_type="model/gltf-binary",
-                        headers={"Cache-Control": "public, max-age=86400"})
+async def get_model(request: Request):
+    st = MODEL_PATH.stat()
+    etag = f'W/"{st.st_size}-{int(st.st_mtime)}"'
+    cache = {"Cache-Control": "public, no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=cache)
+    if "gzip" not in request.headers.get("accept-encoding", "").lower():
+        return FileResponse(MODEL_PATH, media_type="model/gltf-binary", headers=cache)
+    path = await asyncio.to_thread(_gzip_model)
+
+    def chunks():
+        with open(path, "rb") as fh:
+            while block := fh.read(256 * 1024):
+                yield block
+
+    # Sin Content-Length a propósito: el navegador cuenta los bytes descomprimidos,
+    # así que el avance del visor se calcula con X-File-Size.
+    return StreamingResponse(
+        chunks(),
+        media_type="model/gltf-binary",
+        headers={**cache, "Content-Encoding": "gzip", "X-File-Size": str(st.st_size),
+                 "Access-Control-Expose-Headers": "X-File-Size"},
+    )
 
 
 @api_router.get("/viewer")
