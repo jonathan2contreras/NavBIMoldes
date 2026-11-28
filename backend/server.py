@@ -245,6 +245,11 @@ DIMS_PATH = STATIC_DIR / 'dims.json'
 TIPOS_AREA: dict = {}
 TIPOS_AREA_PATH = STATIC_DIR / 'tipos_area.json'
 MARK_BY_NAME: dict = {}
+# Marcas del modelo que agrupan variantes de un tipo de la lista (C7B-1 y C7B-2 son C7B, etc.)
+TIPO_ALIASES = {
+    "C11-2": "C11-1", "C14D-1": "C14D", "C16B-1": "C16B", "C4A-3": "C4A", "C6-2": "C6-1",
+    "C7B-1": "C7B", "C7B-2": "C7B", "C7C-3": "C7C", "C8-2": "C8", "L3-1": "L3",
+}
 VALID_FACADES = {"norte", "sur", "este", "oeste"}
 FACADE_LABELS = {"norte": "Norte", "sur": "Sur", "este": "Este", "oeste": "Oeste", "all": "Todas"}
 
@@ -1165,7 +1170,8 @@ def panel_area(name):
     """Panel m² from the official quantity list (tipos_area.json, by mark). Falls back to half
     the mesh surface and then to the bounding-box front face when the type is not listed."""
     if name not in AREA_CACHE:
-        area = TIPOS_AREA.get((MARK_BY_NAME.get(name) or '').strip().upper()) or 0.0
+        mark = (MARK_BY_NAME.get(name) or '').strip().upper()
+        area = TIPOS_AREA.get(TIPO_ALIASES.get(mark, mark)) or 0.0
         if not area:
             area = round(mesh_surface_area(name) / 2, 2) if GLB else 0.0
         if not area:
