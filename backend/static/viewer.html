@@ -251,14 +251,19 @@ window.viewerAPI = {
   highlightType(code) {
     const wanted = (code || '').trim().toUpperCase();
     typeHighlighted = new Set();
+    const codes = new Set();
     if (wanted && loaded) {
       for (const mesh of meshList) {
         const key = mesh.userData.orig || mesh.name;
-        if (typeCodeOf(key) === wanted) typeHighlighted.add(key);
+        const typeCode = typeCodeOf(key);
+        if (typeCode && typeCode.includes(wanted)) {
+          typeHighlighted.add(key);
+          codes.add(typeCode);
+        }
       }
     }
     if (loaded) applyAll();
-    send({ type: 'typeHighlight', code: wanted, names: Array.from(typeHighlighted) });
+    send({ type: 'typeHighlight', code: wanted, names: Array.from(typeHighlighted), codes: Array.from(codes).sort() });
   },
   setPhaseVisible(on) {
     phaseVisible = !!on;

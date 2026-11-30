@@ -191,7 +191,7 @@ export default function ViewerPage({ installationSelection, installationPlan, co
       } else if (msg.type === "weekHighlight" && e.source === iframeRef.current?.contentWindow) {
         setHighlightStatus({ count: msg.count, visible: msg.visible, total: msg.total });
       } else if (msg.type === "typeHighlight") {
-        setTypeHit(msg.code ? { code: msg.code, names: msg.names || [] } : null);
+        setTypeHit(msg.code ? { code: msg.code, names: msg.names || [], codes: msg.codes || [] } : null);
       } else if (msg.type === "multiselect") {
         setMultiNames(msg.names || []);
       }
@@ -387,7 +387,7 @@ export default function ViewerPage({ installationSelection, installationPlan, co
             </form>
             {!!typeHit && (
               <span className="text-[11px] font-semibold text-[#3A3A3C]" data-testid="type-highlight-status">
-                {typeHit.names.length} {typeHit.names.length === 1 ? "panel" : "paneles"} del tipo {typeHit.code}
+                {typeHit.names.length} {typeHit.names.length === 1 ? "panel" : "paneles"} · {(typeHit.codes && typeHit.codes.length ? typeHit.codes : [typeHit.code]).join(", ")}
               </span>
             )}
           </div>
@@ -505,7 +505,7 @@ export default function ViewerPage({ installationSelection, installationPlan, co
             <div className="min-w-0">
               <p className="text-[10px] font-bold tracking-wide text-[#8E8E93]">PANELES RESALTADOS</p>
               <p className="truncate text-[13px] font-extrabold text-[#111111]">
-                {typeHit.code} · {typeHit.names.length}
+                {typeHit.names.length} paneles · {(typeHit.codes && typeHit.codes.length ? typeHit.codes : [typeHit.code]).join(", ")}
               </p>
             </div>
             <button onClick={clearTypeHighlight} aria-label="Quitar resaltado" data-testid="type-highlight-clear">
