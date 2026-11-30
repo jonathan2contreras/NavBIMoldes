@@ -118,6 +118,18 @@ function matFor(tagData, highlighted, hovered) {
   return matCache[key];
 }
 
+// Panel-type highlight: every piece of one code drawn in a luminous cyan
+let typeHighlighted = new Set();
+const TYPE_HL_MATERIAL = new THREE.MeshLambertMaterial({
+  color: 0x9BF6FF, emissive: 0x00D5FF, emissiveIntensity: 1, side: THREE.DoubleSide,
+});
+function typeCodeOf(name) {
+  return ((name || '').trim().split(/\s+/)[0] || '').toUpperCase();
+}
+function materialFor(name) {
+  return typeHighlighted.has(name) ? TYPE_HL_MATERIAL : matFor(shownTag(name), isHighlighted(name), name === hoveredName);
+}
+
 // Black edge outlines (shared material + cached per-geometry edges)
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x111111 });
 const edgeCache = new Map();
@@ -163,7 +175,7 @@ function isHighlighted(name) {
 function refreshMesh(name) {
   const m = meshesByName[name];
   if (!m) return;
-  m.material = matFor(shownTag(name), isHighlighted(name), name === hoveredName);
+  m.material = materialFor(name);
   m.visible = isVisibleFor(name);
   renderer.shadowMap.needsUpdate = true;
   requestRender();
@@ -172,7 +184,7 @@ function refreshMesh(name) {
 function applyAll() {
   for (const mesh of meshList) {
     const key = mesh.userData.orig || mesh.name;
-    mesh.material = matFor(shownTag(key), isHighlighted(key), key === hoveredName);
+    mesh.material = materialFor(key);
     mesh.visible = isVisibleFor(key);
   }
   updateFrontLabelVisibility();
@@ -235,6 +247,18 @@ window.viewerAPI = {
     if (loaded) applyAll();
     send({ type: 'weekHighlight', count: weekHighlighted.size,
       visible: meshList.filter((mesh) => mesh.visible).length, total: meshList.length });
+  },
+  highlightType(code) {
+    const wanted = (code || '').trim().toUpperCase();
+    typeHighlighted = new Set();
+    if (wanted && loaded) {
+      for (const mesh of meshList) {
+        const key = mesh.userData.orig || mesh.name;
+        if (typeCodeOf(key) === wanted) typeHighlighted.add(key);
+      }
+    }
+    if (loaded) applyAll();
+    send({ type: 'typeHighlight', code: wanted, names: Array.from(typeHighlighted) });
   },
   setPhaseVisible(on) {
     phaseVisible = !!on;
