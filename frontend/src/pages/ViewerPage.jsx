@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, CalendarRange, Eye, EyeOff, Hand, ListOrdered, MousePointerClick, Tag, X } from "lucide-react";
+import { AlertCircle, CalendarRange, Eye, EyeOff, Hand, ListOrdered, MousePointerClick, Search, Tag, X } from "lucide-react";
 
 import { api, VIEWER_URL } from "../lib/api";
 import { TagSheet } from "../components/TagSheet";
@@ -34,6 +34,8 @@ export default function ViewerPage({ installationSelection, installationPlan, co
   const [phaseVisible, setPhaseVisible] = useState(!!compact);
   const [selectedPhase, setSelectedPhase] = useState(null);
   const [highlightStatus, setHighlightStatus] = useState(null);
+  const [typeCode, setTypeCode] = useState("");
+  const [typeHit, setTypeHit] = useState(null);
   const highlightedPhase = installationSelection === undefined ? selectedPhase : installationSelection;
   const [tagsVisible, setTagsVisible] = useState(!compact);
   const [phaseOpen, setPhaseOpen] = useState(false);
@@ -188,6 +190,8 @@ export default function ViewerPage({ installationSelection, installationPlan, co
         openObject(msg.name);
       } else if (msg.type === "weekHighlight" && e.source === iframeRef.current?.contentWindow) {
         setHighlightStatus({ count: msg.count, visible: msg.visible, total: msg.total });
+      } else if (msg.type === "typeHighlight") {
+        setTypeHit(msg.code ? { code: msg.code, names: msg.names || [] } : null);
       } else if (msg.type === "multiselect") {
         setMultiNames(msg.names || []);
       }
@@ -195,6 +199,19 @@ export default function ViewerPage({ installationSelection, installationPlan, co
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
   }, [loadTags, sendCmd, openObject, compact]);
+
+  const highlightType = (event) => {
+    event.preventDefault();
+    const code = typeCode.trim().toUpperCase();
+    if (!code) return;
+    sendCmd("highlightType", [code]);
+  };
+
+  const clearTypeHighlight = () => {
+    setTypeCode("");
+    setTypeHit(null);
+    sendCmd("highlightType", [""]);
+  };
 
   const handleIsolate = (key) => {
     setIsoFilter((prev) => {
@@ -354,6 +371,26 @@ export default function ViewerPage({ installationSelection, installationPlan, co
               </span>
             ))}
           </div>
+          <div className="mt-2 flex items-center gap-2 border-t border-white/60 pt-2" data-testid="type-highlight-bar">
+            <form onSubmit={highlightType} className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#C7C7CC] bg-white/70 pl-2.5 pr-1">
+              <Search size={14} className="text-[#3A3A3C]" />
+              <input
+                value={typeCode}
+                onChange={(e) => setTypeCode(e.target.value)}
+                placeholder="Tipo de panel (ej. C17)"
+                className="h-7 w-36 bg-transparent text-xs font-semibold text-[#1C1C1E] outline-none placeholder:font-normal placeholder:text-[#8E8E93]"
+                data-testid="type-highlight-input"
+              />
+              <button type="submit" className="flex h-6 items-center rounded-full bg-[#1C1C1E] px-2.5 text-[11px] font-bold text-white" data-testid="type-highlight-button">
+                Resaltar
+              </button>
+            </form>
+            {!!typeHit && (
+              <span className="text-[11px] font-semibold text-[#3A3A3C]" data-testid="type-highlight-status">
+                {typeHit.names.length} {typeHit.names.length === 1 ? "panel" : "paneles"} del tipo {typeHit.code}
+              </span>
+            )}
+          </div>
           {isAdmin && (
             <div className="mt-2 flex items-center gap-2 border-t border-white/60 pt-2">
               <button
@@ -459,6 +496,36 @@ export default function ViewerPage({ installationSelection, installationPlan, co
           >
             Reintentar
           </button>
+        </div>
+      )}
+
+      {!compact && !!typeHit && typeHit.names.length > 0 && (
+        <div className="absolute right-4 top-1/2 z-10 flex max-h-[55%] w-60 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-white/95 shadow-lg backdrop-blur" data-testid="type-highlight-list">
+          <div className="flex items-center justify-between gap-2 border-b border-[#E5E5EA] px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold tracking-wide text-[#8E8E93]">PANELES RESALTADOS</p>
+              <p className="truncate text-[13px] font-extrabold text-[#111111]">
+                {typeHit.code} · {typeHit.names.length}
+              </p>
+            </div>
+            <button onClick={clearTypeHighlight} aria-label="Quitar resaltado" data-testid="type-highlight-clear">
+              <X size={18} className="text-[#8E8E93]" />
+            </button>
+          </div>
+          <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
+            {typeHit.names.map((name) => (
+              <li key={name}>
+                <button
+                  onClick={() => sendCmd("focusObject", [name])}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-[#1C1C1E] hover:bg-[#F2F2F7]"
+                  data-testid="type-highlight-item"
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#22D3EE]" />
+                  <span className="truncate">{displayName(name)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
